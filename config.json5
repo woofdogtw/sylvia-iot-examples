@@ -1,7 +1,20 @@
 {
     "log": {
-        "level": "info",    // none, debug, [info], warn, error
+        "level": "info",    // off, error, warn, [info], debug
         "style": "log4j",   // [json], log4j
+        //"filter": "info,app_demo=debug",   // EnvFilter syntax, replaces level
+    },
+    "telemetry": {
+        //"endpoint": "http://localhost:4318",  // OTLP HTTP endpoint, no export if not set
+        "apiSampleRatio": 1.0,                  // default: 1.0
+        "mqSampleRatio": 0.01,                  // default: 0.01
+        "mqPropagation": true,                  // default: true
+    },
+    "client": {
+        "connectTimeout": 10000,                // milliseconds, default: 10000
+        "readTimeout": 30000,                   // milliseconds, default: 30000
+        //"cacertFile": "/etc/ssl/certs/ca-certificates.crt",
+        //"insecure": false,                    // development and testing only
     },
     "server": {
         "httpPort": 1080,
@@ -18,11 +31,13 @@
         "devPath": "/dev/serial/by-id/usb-Cypress_Semiconductor_USB-UART_LP-if00",
         "freq": 91500,  // unit is 10kHz
         "power": 0,     // 0~15 for 2~17 dBm
+        "format": "json",   // [json], protobuf
     },
     "appDemo": {
         "unit": "demo",     // unit code
         "code": "test-app", // application code
         "mqUri": "amqp://application.demo.test-app:password@localhost/application.demo.test-app",   // message queue URI
+        "format": "json",   // [json], protobuf
     },
     "devDemo": {
         "devPath": "/dev/serial/by-id/usb-Cypress_Semiconductor_USB-UART_LP-if00",

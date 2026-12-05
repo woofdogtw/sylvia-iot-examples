@@ -1,11 +1,10 @@
 use axum::{Router, extract::State, http::StatusCode, response::IntoResponse, routing};
-use chrono::Utc;
-use log::error;
 use serde::{Deserialize, Serialize};
 use sylvia_iot_sdk::{
     mq::application::DlData as AppDlData,
-    util::{err::ErrResp, http::Json, strings},
+    util::{err::ErrResp, http::Json, strings, timestamp},
 };
+use tracing::error;
 
 use super::super::State as AppState;
 use crate::libs::{DlData, MAX_DATA, UlData};
@@ -68,7 +67,7 @@ async fn post_dldata(
     Json(body): Json<PostDlDataReq>,
 ) -> impl IntoResponse {
     const FN_NAME: &'static str = "post_dldata";
-    let now = Utc::now();
+    let now = timestamp::now_ms();
     let data = DlData {
         correlation_id: strings::random_id(&now, 4),
         data_id: None,

@@ -11,18 +11,17 @@ use std::{
     time::Duration,
 };
 
-use chrono::Utc;
 use hex;
-use log::{error, info, warn};
 use serde_json::{Map, json};
 use sylvia_iot_sdk::{
     mq::network::{DlDataResult, NetworkMgr, UlData as NetUlData},
-    util::strings,
+    util::{strings, timestamp},
 };
 use tokio::{
     task::{self, JoinHandle},
     time,
 };
+use tracing::{error, info, warn};
 
 use super::{
     DlData, MAX_DATA, UlData, UlDataExt,
@@ -144,7 +143,7 @@ fn create_event_loop(task: LoraTask) -> JoinHandle<()> {
             let mut extension = Map::new();
             extension.insert("rssi".to_string(), json!(read_data.rssi));
             let uldata = NetUlData {
-                time: Utc::now(),
+                time: timestamp::now_ms(),
                 network_addr: addr.clone(),
                 data: rx_data.payload,
                 extension: Some(extension),
@@ -245,7 +244,7 @@ fn create_event_loop(task: LoraTask) -> JoinHandle<()> {
                 error!("[{}] set back RX mode error: {}", FN_NAME, e);
                 port_connected = false;
             }
-            data.sent = strings::time_str(&Utc::now());
+            data.sent = strings::time_str(&timestamp::now_ms());
             {
                 let mut mutex = task.queue_rsc.latest_dldata.lock().unwrap();
                 (*mutex).push_back(data);

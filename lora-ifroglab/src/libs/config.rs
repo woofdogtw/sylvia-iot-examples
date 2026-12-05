@@ -12,6 +12,8 @@ pub struct Config {
     pub code: Option<String>,
     #[serde(rename = "mqUri")]
     pub mq_uri: Option<String>,
+    /// Message format: `json` or `protobuf`.
+    pub format: Option<String>,
     /// Serial port device path such as `/dev/ttyACM0` or `COM1`.
     #[serde(rename = "devPath")]
     pub dev_path: Option<String>,
@@ -21,6 +23,7 @@ pub struct Config {
 
 pub const DEF_UNIT: &'static str = "test";
 pub const DEF_CODE: &'static str = "lora-ifroglab";
+pub const DEF_FORMAT: &'static str = "json";
 pub const DEF_MQ_URI: &'static str = "amqp://guest:guest@localhost/network.test.lora-ifroglab";
 pub const DEF_DEV_PATH: &'static str =
     "/dev/serial/by-id/usb-Cypress_Semiconductor_USB-UART_LP-if00";
@@ -51,6 +54,14 @@ pub fn reg_args(cmd: Command) -> Command {
             .help("lora-ifroglab message queue URI")
             .num_args(1)
             .default_value(DEF_MQ_URI),
+    )
+    .arg(
+        Arg::new("lora-ifroglab.format")
+            .long("lora-ifroglab.format")
+            .help("lora-ifroglab message format")
+            .num_args(1)
+            .value_parser(["json", "protobuf"])
+            .default_value(DEF_FORMAT),
     )
     .arg(
         Arg::new("lora-ifroglab.dev-path")
@@ -104,6 +115,13 @@ pub fn read_args(args: &ArgMatches) -> Config {
             },
             Some(v) => Some(v.clone()),
         },
+        format: match args.get_one::<String>("lora-ifroglab.format") {
+            None => match env::var("LORA_IFROGLAB_FORMAT") {
+                Err(_) => None,
+                Ok(v) => Some(v),
+            },
+            Some(v) => Some(v.clone()),
+        },
         dev_path: match args.get_one::<String>("lora-ifroglab.dev-path") {
             None => match env::var("LORA_IFROGLAB_DEV_PATH") {
                 Err(_) => None,
@@ -148,6 +166,10 @@ pub fn apply_default(config: &Config) -> Config {
         mq_uri: match config.mq_uri.as_ref() {
             None => Some(DEF_MQ_URI.to_string()),
             Some(uri) => Some(uri.clone()),
+        },
+        format: match config.format.as_ref() {
+            None => Some(DEF_FORMAT.to_string()),
+            Some(format) => Some(format.clone()),
         },
         dev_path: match config.dev_path.as_ref() {
             None => Some(DEF_DEV_PATH.to_string()),

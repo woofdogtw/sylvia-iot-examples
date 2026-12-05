@@ -10,13 +10,13 @@ use std::{
     time::Duration,
 };
 
-use chrono::Utc;
 use i2cdev::{core::I2CDevice, linux::LinuxI2CDevice};
-use log::{debug, error, info, warn};
+use jiff::Timestamp;
 use tokio::{
     task::{self, JoinHandle},
     time,
 };
+use tracing::{debug, error, info, warn};
 
 use super::lora_usb::{ChipInfo, IfroglabLora};
 
@@ -106,7 +106,7 @@ fn create_event_loop(task: DevTask) -> JoinHandle<()> {
                 port_connected = true;
                 (port, chip_info, counter) = connect_port(&task).await;
             }
-            let sleep_time = 1000 - ((Utc::now().timestamp_millis() + 1) % 1000);
+            let sleep_time = 1000 - ((Timestamp::now().as_millisecond() + 1) % 1000);
             time::sleep(Duration::from_millis(sleep_time as u64)).await;
 
             // Read before send.

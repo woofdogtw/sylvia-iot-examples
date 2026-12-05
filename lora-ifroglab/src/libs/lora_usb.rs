@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     time,
@@ -83,7 +83,7 @@ impl IfroglabLora {
     pub async fn cmd00_chip_info(&mut self) -> Result<ChipInfo, IoError> {
         let cmd: [u8; 4] = [0x80, 0, 0, 0x80];
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -119,7 +119,7 @@ impl IfroglabLora {
     pub async fn cmd01_reset(&mut self) -> Result<(), IoError> {
         let cmd: [u8; 4] = [0xC1, 0x01, 0, 0xC0];
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -149,7 +149,7 @@ impl IfroglabLora {
     pub async fn cmd02_get_chip_values(&mut self) -> Result<ChipValues, IoError> {
         let cmd: [u8; 4] = [0xC1, 0x02, 0, 0xC3];
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -204,7 +204,7 @@ impl IfroglabLora {
         cmd[6] = (freq & 0xff) as u8;
         cmd[8] = crc(&cmd);
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -250,7 +250,7 @@ impl IfroglabLora {
         let mut cmd: [u8; 7] = [0xC1, 0x04, 0x03, bw, cr, sf, 0];
         cmd[6] = crc(&cmd);
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -290,7 +290,7 @@ impl IfroglabLora {
         (&mut cmd[3..((len + 3) as usize)]).clone_from_slice(data);
         cmd[(len + 3) as usize] = crc(&cmd);
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd[..((len + 4) as usize)]).await?;
             data = match self.read_ack().await {
@@ -320,7 +320,7 @@ impl IfroglabLora {
     pub async fn cmd06_read_data(&mut self) -> Result<Option<ReadData>, IoError> {
         let cmd: [u8; 4] = [0xC1, 0x06, 0, 0xC7];
         let data;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             data = match self.read_ack().await {
@@ -359,7 +359,7 @@ impl IfroglabLora {
     pub async fn cmd07_read_data_counter(&mut self) -> Result<u16, IoError> {
         let cmd: [u8; 4] = [0xC1, 0x07, 0, 0xC6];
         let counter;
-        let start = Utc::now();
+        let start = Timestamp::now();
         loop {
             self.port.write(&cmd).await?;
             counter = match self.read_ack().await {
@@ -448,8 +448,8 @@ fn crc(data: &[u8]) -> u8 {
     result
 }
 
-fn not_timeout(start: DateTime<Utc>, err: IoError) -> Result<(), IoError> {
-    match Utc::now().timestamp_millis() - start.timestamp_millis() > TIMEOUT_MS {
+fn not_timeout(start: Timestamp, err: IoError) -> Result<(), IoError> {
+    match Timestamp::now().as_millisecond() - start.as_millisecond() > TIMEOUT_MS {
         false => Ok(()),
         true => Err(err),
     }

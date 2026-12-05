@@ -12,10 +12,13 @@ pub struct Config {
     pub code: Option<String>,
     #[serde(rename = "mqUri")]
     pub mq_uri: Option<String>,
+    /// Message format: `json` or `protobuf`.
+    pub format: Option<String>,
 }
 
 pub const DEF_UNIT: &'static str = "test";
 pub const DEF_CODE: &'static str = "app-demo";
+pub const DEF_FORMAT: &'static str = "json";
 pub const DEF_MQ_URI: &'static str = "amqp://guest:guest@localhost/application.test.app-demo";
 
 /// To register Clap arguments.
@@ -40,6 +43,14 @@ pub fn reg_args(cmd: Command) -> Command {
             .help("app-demo message queue URI")
             .num_args(1)
             .default_value(DEF_MQ_URI),
+    )
+    .arg(
+        Arg::new("app-demo.format")
+            .long("app-demo.format")
+            .help("app-demo message format")
+            .num_args(1)
+            .value_parser(["json", "protobuf"])
+            .default_value(DEF_FORMAT),
     )
 }
 
@@ -70,6 +81,13 @@ pub fn read_args(args: &ArgMatches) -> Config {
             },
             Some(v) => Some(v.clone()),
         },
+        format: match args.get_one::<String>("app-demo.format") {
+            None => match env::var("APP_DEMO_FORMAT") {
+                Err(_) => None,
+                Ok(v) => Some(v),
+            },
+            Some(v) => Some(v.clone()),
+        },
     })
 }
 
@@ -87,6 +105,10 @@ pub fn apply_default(config: &Config) -> Config {
         mq_uri: match config.mq_uri.as_ref() {
             None => Some(DEF_MQ_URI.to_string()),
             Some(uri) => Some(uri.clone()),
+        },
+        format: match config.format.as_ref() {
+            None => Some(DEF_FORMAT.to_string()),
+            Some(format) => Some(format.clone()),
         },
     }
 }

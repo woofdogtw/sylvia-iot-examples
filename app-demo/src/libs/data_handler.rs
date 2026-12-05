@@ -7,8 +7,6 @@ use std::{
 };
 
 use async_trait::async_trait;
-use log::{info, warn};
-
 use sylvia_iot_sdk::{
     mq::{
         MgrStatus,
@@ -19,6 +17,7 @@ use sylvia_iot_sdk::{
     },
     util::strings,
 };
+use tracing::{info, warn};
 
 use super::{DlData, MAX_DATA, UlData};
 

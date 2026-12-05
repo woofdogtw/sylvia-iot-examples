@@ -7,8 +7,6 @@ use std::{
 };
 
 use async_trait::async_trait;
-use chrono::Utc;
-use log::{error, info, warn};
 use sylvia_iot_sdk::{
     mq::{
         MgrStatus,
@@ -17,8 +15,9 @@ use sylvia_iot_sdk::{
             NetworkMgr,
         },
     },
-    util::strings,
+    util::{strings, timestamp},
 };
+use tracing::{error, info, warn};
 
 use super::DlData;
 
@@ -47,7 +46,7 @@ impl EventHandler for MgrHandler {
 
         let push_data = DlData {
             data_id: data.data_id.clone(),
-            time: strings::time_str(&Utc::now()),
+            time: strings::time_str(&timestamp::now_ms()),
             publish: strings::time_str(&data.publish),
             sent: "".to_string(),
             data: hex::encode(&data.data),

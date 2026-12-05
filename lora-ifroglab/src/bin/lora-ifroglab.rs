@@ -8,21 +8,26 @@ use std::{
 use axum::{Router, http::StatusCode, routing};
 use axum_server::{self, tls_rustls::RustlsConfig};
 use clap::{Arg as ClapArg, Command};
-use log::{self, error, info};
 use serde::Deserialize;
 use sylvia_iot_sdk::util::{
+    client_config,
     logger::{self, LoggerLayer},
-    server_config, version,
+    server_config, telemetry, version,
 };
 use tokio::{self, net::TcpListener};
 use tower_http::{cors::CorsLayer, normalize_path::NormalizePathLayer, timeout::TimeoutLayer};
+use tracing::{error, info};
 
 use lora_ifroglab::{libs, routes};
 
 #[derive(Deserialize)]
 struct AppConfig {
     log: logger::Config,
+    #[serde(default)]
+    telemetry: telemetry::Config,
     server: server_config::Config,
+    #[serde(default)]
+    client: client_config::Config,
     #[serde(rename = "loraIfroglab")]
     lora_ifroglab: libs::config::Config,
 }
@@ -41,18 +46,22 @@ async fn main() -> std::io::Result<()> {
             let conf = &logger::Config {
                 ..Default::default()
             };
-            logger::init(PROJ_NAME, &conf);
+            logger::init(PROJ_NAME, &conf, &telemetry::Config::default(), None);
             error!("[{}] read config error: {}", FN_NAME, e);
             return Ok(());
         }
         Ok(conf) => conf,
     };
 
-    logger::init(PROJ_NAME, &conf.log);
+    let client = client_config::tls_config(&conf.client)
+        .and_then(|tls| client_config::http_client(&conf.client, tls.as_deref()))
+        .ok();
+    logger::init(PROJ_NAME, &conf.log, &conf.telemetry, client);
 
-    let state = match routes::new_state("/lora-ifroglab", &conf.lora_ifroglab).await {
+    let state = match routes::new_state("/lora-ifroglab", &conf.lora_ifroglab, &conf.client).await {
         Err(e) => {
             error!("[{}] new routes state error: {}", FN_NAME, e);
+            telemetry::shutdown();
             return Ok(());
         }
         Ok(state) => state,
@@ -84,11 +93,13 @@ async fn main() -> std::io::Result<()> {
         if let Some(key_file) = conf.server.key_file.as_ref() {
             if let Err(_e) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
                 error!("[{}] init crypto error", FN_NAME);
+                telemetry::shutdown();
                 return Ok(());
             }
             let config = match RustlsConfig::from_pem_file(cert_file, key_file).await {
                 Err(e) => {
                     error!("[{}] read cert/key error: {}", FN_NAME, e);
+                    telemetry::shutdown();
                     return Ok(());
                 }
                 Ok(config) => config,
@@ -115,6 +126,7 @@ async fn main() -> std::io::Result<()> {
                 FN_NAME, PROJ_NAME, PROJ_VER
             );
             let _ = tokio::join!(http_serv, https_serv);
+            telemetry::shutdown();
             return Ok(());
         }
     }
@@ -122,6 +134,7 @@ async fn main() -> std::io::Result<()> {
     let listener = match TcpListener::bind(http_addr).await {
         Err(e) => {
             error!("[{}] bind addr {} error: {}", FN_NAME, http_addr, e);
+            telemetry::shutdown();
             return Ok(());
         }
         Ok(listener) => listener,
@@ -137,8 +150,8 @@ async fn main() -> std::io::Result<()> {
     .await
     {
         error!("[{}] launch server error: {}", FN_NAME, e);
-        return Ok(());
     }
+    telemetry::shutdown();
     Ok(())
 }
 
@@ -151,18 +164,29 @@ fn init_config() -> Result<AppConfig, Box<dyn StdError>> {
             .num_args(1),
     );
     args = logger::reg_args(args);
+    args = telemetry::reg_args(args);
     args = server_config::reg_args(args);
+    args = client_config::reg_args(args);
     args = libs::config::reg_args(args);
     let args = args.get_matches();
 
     if let Some(v) = args.get_one::<String>("file") {
         let conf_str = fs::read_to_string(v)?;
-        return Ok(json5::from_str(conf_str.as_str())?);
+        let conf: AppConfig = json5::from_str(conf_str.as_str())?;
+        return Ok(AppConfig {
+            log: logger::apply_default(&conf.log),
+            telemetry: telemetry::apply_default(&conf.telemetry),
+            server: server_config::apply_default(&conf.server),
+            client: client_config::apply_default(&conf.client),
+            lora_ifroglab: libs::config::apply_default(&conf.lora_ifroglab),
+        });
     }
 
     Ok(AppConfig {
         log: logger::read_args(&args),
+        telemetry: telemetry::read_args(&args),
         server: server_config::read_args(&args),
+        client: client_config::read_args(&args),
         lora_ifroglab: libs::config::read_args(&args),
     })
 }

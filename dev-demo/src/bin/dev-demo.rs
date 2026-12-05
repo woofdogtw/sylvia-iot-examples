@@ -1,10 +1,10 @@
 use std::{error::Error as StdError, fs, time::Duration};
 
 use clap::{Arg as ClapArg, Command};
-use log::{self, error};
 use serde::Deserialize;
-use sylvia_iot_sdk::util::logger;
+use sylvia_iot_sdk::util::{logger, telemetry};
 use tokio;
+use tracing::error;
 
 use dev_demo::libs::{self, dev_task::Options};
 
@@ -27,14 +27,14 @@ async fn main() -> std::io::Result<()> {
             let conf = &logger::Config {
                 ..Default::default()
             };
-            logger::init(PROJ_NAME, &conf);
+            logger::init(PROJ_NAME, &conf, &telemetry::Config::default(), None);
             error!("[{}] read config error: {}", FN_NAME, e);
             return Ok(());
         }
         Ok(conf) => conf,
     };
 
-    logger::init(PROJ_NAME, &conf.log);
+    logger::init(PROJ_NAME, &conf.log, &telemetry::Config::default(), None);
 
     let opts = Options {
         dev_path: conf.dev_demo.dev_path.unwrap(),

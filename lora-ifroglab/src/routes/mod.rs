@@ -6,7 +6,10 @@ use std::{
 };
 
 use axum::Router;
-use sylvia_iot_sdk::mq::{Connection, Options as MgrOptions, network::NetworkMgr};
+use sylvia_iot_sdk::{
+    mq::{Connection, Format, Options as MgrOptions, network::NetworkMgr},
+    util::client_config,
+};
 use url::Url;
 
 mod v1;
@@ -40,23 +43,33 @@ pub struct State {
 pub async fn new_state(
     scope_path: &'static str,
     conf: &Config,
+    client_conf: &client_config::Config,
 ) -> Result<State, Box<dyn StdError>> {
     let conf = config::apply_default(conf);
     let host_uri = match Url::parse(conf.mq_uri.as_ref().unwrap()) {
         Err(e) => return Err(Box::new(IoError::new(ErrorKind::InvalidInput, e))),
         Ok(uri) => uri,
     };
+    let format = match Format::from_name(conf.format.as_ref().unwrap()) {
+        None => {
+            let e = format!("invalid format: {}", conf.format.as_ref().unwrap());
+            return Err(Box::new(IoError::new(ErrorKind::InvalidInput, e)));
+        }
+        Some(format) => format,
+    };
+    let tls_config = match client_config::tls_config(client_conf) {
+        Err(e) => return Err(Box::new(IoError::new(ErrorKind::InvalidInput, e))),
+        Ok(tls_config) => tls_config,
+    };
 
     let mq_conns = Arc::new(Mutex::new(HashMap::new()));
     let queue_dldata = Arc::new(Mutex::new(HashMap::new()));
     let handler = Arc::new(MgrHandler::new(queue_dldata.clone()));
-    let opts = MgrOptions {
-        unit_id: conf.unit.as_ref().unwrap().clone(),
-        unit_code: conf.unit.as_ref().unwrap().clone(),
-        id: conf.code.as_ref().unwrap().clone(),
-        name: conf.code.as_ref().unwrap().clone(),
-        ..Default::default()
-    };
+    let unit = conf.unit.as_ref().unwrap();
+    let code = conf.code.as_ref().unwrap();
+    let opts = MgrOptions::new(unit, unit, code, code)
+        .format(format)
+        .tls_config(tls_config);
     let mgr = match NetworkMgr::new(mq_conns.clone(), &host_uri, opts, handler) {
         Err(e) => return Err(Box::new(IoError::new(ErrorKind::InvalidInput, e))),
         Ok(mgr) => Arc::new(Mutex::new(mgr)),
