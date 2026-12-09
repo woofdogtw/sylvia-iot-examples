@@ -3,68 +3,74 @@ on:
   push:
     tags:
       - v*
+  # Dry run: build binaries without publishing.
+  pull_request:
+    paths:
+      - .github/workflows/release.yaml
+  workflow_dispatch:
 env:
   GHR_VER: v0.18.6
   BIN_DIR: dist
   SBOM_VER: v0.10.0
   SBOM_DIR: sbom
 jobs:
-  release:
-    name: Publish GitHub Releases and Docker Hub
-    runs-on: ubuntu-24.04
-    env:
-      TARGET_X86_64: x86_64-unknown-linux-musl
-      TARGET_ARM64: aarch64-unknown-linux-musl
+  build:
+    name: Build ${{ matrix.arch }}
+    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-musl
+            strip: strip
+          - arch: arm64
+            target: aarch64-unknown-linux-musl
+            strip: aarch64-linux-gnu-strip
     steps:
       - name: Install tools
         run: |
           sudo apt update
-          sudo apt -y install gcc-aarch64-linux-gnu
+          sudo apt -y install binutils-aarch64-linux-gnu
           cargo install cross --git https://github.com/cross-rs/cross
       - name: Check out repository
         uses: actions/checkout@v7
-        with:
-          ref: ${{ github.ref_name }}
-      - name: Clear release target for x86_64
-        run: |
-          rm -rf target/release
-      - name: Build app-demo x86_64
-        run: cross build -p app-demo --release --target ${TARGET_X86_64}
-      - name: Build dev-demo x86_64
-        run: cross build -p dev-demo --release --target ${TARGET_X86_64}
-      - name: Build lora-ifroglab x86_64
-        run: cross build -p lora-ifroglab --release --target ${TARGET_X86_64}
-      - name: Clear release target for arm64
-        run: |
-          rm -rf target/release
-      - name: Build app-demo arm64
-        run: cross build -p app-demo --release --target ${TARGET_ARM64}
-      - name: Build dev-demo arm64
-        run: cross build -p dev-demo --release --target ${TARGET_ARM64}
-      - name: Build lora-ifroglab arm64
-        run: cross build -p lora-ifroglab --release --target ${TARGET_ARM64}
+      - name: Build app-demo
+        run: cross build -p app-demo --release --target ${{ matrix.target }}
+      - name: Build dev-demo
+        run: cross build -p dev-demo --release --target ${{ matrix.target }}
+      - name: Build lora-ifroglab
+        run: cross build -p lora-ifroglab --release --target ${{ matrix.target }}
       - name: Prepare assets
         run: |
           mkdir -p ${BIN_DIR}
           BINARIES="app-demo dev-demo lora-ifroglab"
-          for TARGET in ${TARGET_X86_64} ${TARGET_ARM64}; do
-            cd target/${TARGET}/release
-            cp $BINARIES ../../../${BIN_DIR}/
-            cd ../../../${BIN_DIR}
-            for BIN in $BINARIES; do
-              ARCH_SUFFIX=$(echo $TARGET | grep -q "aarch64" && echo "arm64" || echo "x86_64")
-              echo "Packing $BIN for $ARCH_SUFFIX"
-              if [ "$ARCH_SUFFIX" = "x86_64" ]; then
-                strip -o $BIN $BIN
-              elif [ "$ARCH_SUFFIX" = "arm64" ]; then
-                aarch64-linux-gnu-strip -o $BIN $BIN
-              fi
-              tar cf ${BIN}-${ARCH_SUFFIX}.tar $BIN
-              rm $BIN
-            done
-            cd ..
+          for BIN in $BINARIES; do
+            echo "Packing $BIN for ${{ matrix.arch }}"
+            ${{ matrix.strip }} -o ${BIN_DIR}/$BIN target/${{ matrix.target }}/release/$BIN
+            tar cf ${BIN_DIR}/${BIN}-${{ matrix.arch }}.tar -C ${BIN_DIR} $BIN
+            rm ${BIN_DIR}/$BIN
           done
           xz -z -9 -e ${BIN_DIR}/*
+      - name: Upload assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+          path: ${{ env.BIN_DIR }}/
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    name: Publish GitHub Releases
+    needs: build
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Download assets
+        uses: actions/download-artifact@v8
+        with:
+          pattern: bin-*
+          path: ${{ env.BIN_DIR }}
+          merge-multiple: true
       - name: Prepare SBOM
         run: |
           mkdir -p ${SBOM_DIR}
@@ -90,6 +96,8 @@ jobs:
           echo -n ${RELEASE_VER:1} > VERSION
           cd ..
       - name: Create releases, assets and version
+        # Publish only on tag pushes.
+        if: github.event_name == 'push'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
