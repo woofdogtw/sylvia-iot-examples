@@ -22,25 +22,41 @@ jobs:
         include:
           - arch: x86_64
             target: x86_64-unknown-linux-musl
+            builder: cross
             strip: strip
           - arch: arm64
             target: aarch64-unknown-linux-musl
+            builder: cross
             strip: aarch64-linux-gnu-strip
+          - arch: x86_64-windows
+            target: x86_64-pc-windows-gnu
+            builder: cargo
+            windows: true
     steps:
       - name: Install tools
+        if: ${{ !matrix.windows }}
         run: |
           sudo apt update
           sudo apt -y install binutils-aarch64-linux-gnu
           cargo install cross --git https://github.com/cross-rs/cross
+      - name: Install tools for Windows
+        if: ${{ matrix.windows }}
+        run: |
+          sudo apt update
+          sudo apt -y install mingw-w64 nasm wine64 zip
+          rustup target add ${{ matrix.target }}
       - name: Check out repository
         uses: actions/checkout@v7
       - name: Build app-demo
-        run: cross build -p app-demo --release --target ${{ matrix.target }}
+        run: ${{ matrix.builder }} build -p app-demo --release --target ${{ matrix.target }}
+      # dev-demo reads sensors with Linux I2C devices.
       - name: Build dev-demo
-        run: cross build -p dev-demo --release --target ${{ matrix.target }}
+        if: ${{ !matrix.windows }}
+        run: ${{ matrix.builder }} build -p dev-demo --release --target ${{ matrix.target }}
       - name: Build lora-ifroglab
-        run: cross build -p lora-ifroglab --release --target ${{ matrix.target }}
+        run: ${{ matrix.builder }} build -p lora-ifroglab --release --target ${{ matrix.target }}
       - name: Prepare assets
+        if: ${{ !matrix.windows }}
         run: |
           mkdir -p ${BIN_DIR}
           BINARIES="app-demo dev-demo lora-ifroglab"
@@ -51,6 +67,18 @@ jobs:
             rm ${BIN_DIR}/$BIN
           done
           xz -z -9 -e ${BIN_DIR}/*
+      - name: Prepare assets for Windows
+        if: ${{ matrix.windows }}
+        env:
+          WINEDEBUG: -all
+        run: |
+          mkdir -p ${BIN_DIR}
+          BINARIES="app-demo lora-ifroglab"
+          for BIN in $BINARIES; do
+            echo "Packing $BIN for ${{ matrix.arch }}"
+            wine64 target/${{ matrix.target }}/release/$BIN.exe --version
+            zip -j -9 ${BIN_DIR}/${BIN}-${{ matrix.arch }}.zip target/${{ matrix.target }}/release/$BIN.exe
+          done
       - name: Upload assets
         uses: actions/upload-artifact@v7
         with:
